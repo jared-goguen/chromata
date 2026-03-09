@@ -579,6 +579,59 @@ function resolveCohesionStyles(
 /**
  * Merge semantic styles (later values override earlier, with smart appending for typography)
  */
+/**
+ * Intelligently merge heading classes
+ * Replaces conflicting classes instead of appending both
+ * Examples:
+ *  "text-3xl font-light" + "font-bold" → "text-3xl font-bold"
+ *  "text-6xl" + "text-lg md:text-xl" → "text-lg md:text-xl" (new replaces old size)
+ */
+function mergeHeadingClasses(existing: string, newModifier: string): string {
+  const existingClasses = existing.split(/\s+/).filter(Boolean);
+  const newClasses = newModifier.split(/\s+/).filter(Boolean);
+  const result = [...existingClasses];
+
+  // For each new class, check if it conflicts with existing
+  for (const newCls of newClasses) {
+    // Extract the base class name (ignore responsive prefixes like md:)
+    const newBase = newCls.replace(/^(?:sm:|md:|lg:|xl:)?/, "");
+    
+    // Find and remove any conflicting existing classes
+    const baseClassPrefix = newBase.split("-")[0]; // e.g., "font", "text", "tracking"
+    
+    const conflictIndices: number[] = [];
+    result.forEach((existing, idx) => {
+      const existingBase = existing.replace(/^(?:sm:|md:|lg:|xl:)?/, "");
+      const existingPrefix = existingBase.split("-")[0];
+      
+      // Check if both are text-size classes (Tailwind size variants: xs, sm, base, lg, xl, 2xl, etc.)
+      const textSizePattern = /^text-(?:\d+)?(?:xs|sm|base|lg|xl)$/;
+      const isNewSize = textSizePattern.test(newBase);
+      const isExistingSize = textSizePattern.test(existingBase);
+      
+      if (
+        (baseClassPrefix === "font" && existingPrefix === "font") ||
+        (baseClassPrefix === "tracking" && existingPrefix === "tracking") ||
+        (baseClassPrefix === "leading" && existingPrefix === "leading") ||
+        (isNewSize && isExistingSize) // Both are text sizes (lg, xl, 2xl, etc.)
+      ) {
+        conflictIndices.push(idx);
+      }
+    });
+    
+    // Remove conflicting classes (in reverse order to maintain indices)
+    for (let i = conflictIndices.length - 1; i >= 0; i--) {
+      result.splice(conflictIndices[i], 1);
+    }
+    
+    // Add the new class
+    result.push(newCls);
+  }
+
+  // Deduplicate and return
+  return Array.from(new Set(result)).join(" ");
+}
+
 function mergeSemanticStyles(
   ...styles: Partial<SemanticStyles>[]
 ): SemanticStyles {
@@ -611,16 +664,18 @@ function mergeSemanticStyles(
       result.container = { ...result.container, ...style.container };
     }
     if (style.typography) {
-      // For typography, append modifier classes (font-weight, tracking, etc)
-      // but keep the base size/family from vibe
+      // For typography, merge modifier classes intelligently
+      // Replace conflicting classes (font-weight, text-size) instead of appending both
       if (style.typography.heading) {
-        // If the new heading doesn't contain a size (text-Xnl), keep the old one
         const hasSize = /text-\d+xl/.test(style.typography.heading);
         if (hasSize || !result.typography.heading) {
           result.typography.heading = style.typography.heading;
         } else if (result.typography.heading) {
-          // Append modifier (like font-bold, tracking-tight) to existing heading
-          result.typography.heading += ` ${style.typography.heading}`;
+          // Merge modifiers while avoiding conflicts
+          result.typography.heading = mergeHeadingClasses(
+            result.typography.heading,
+            style.typography.heading
+          );
         }
       }
       if (style.typography.body) {
