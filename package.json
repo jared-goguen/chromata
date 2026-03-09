@@ -1,0 +1,17 @@
+{
+  "name": "chromata",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "culori": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "bun-types": "latest",
+    "typescript": "^5.0.0"
+  }
+}
